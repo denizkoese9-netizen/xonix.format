@@ -1,0 +1,8 @@
+# Textdateien immer mit Linux-Zeilenenden, damit Skripte im Container laufen
+* text=auto eol=lf
+
+# Binärdateien nie verändern
+*.docx binary
+*.woff2 binary
+*.png binary
+*.ico binary

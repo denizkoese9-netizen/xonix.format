@@ -1,0 +1,32 @@
+# Secrets und lokale Einstellungen
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Private Unterlagen
+notizen/
+*.pdf
+
+# Word-Dateien, ausser den künstlichen Testdateien
+*.doc
+*.docx
+*.dotx
+!tests/testdateien/*.docx
+~$*
+
+# Datenbank-Sicherungen
+*.dump
+*.sql.gz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Betriebssystem
+Thumbs.db
+.DS_Store

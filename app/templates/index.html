@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Wortzähler für Word-Dateien</title>
+  <link rel="icon" href="{{ url_for('static', filename='symbol.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ url_for('static', filename='schrift/archivo.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
+  <script src="{{ url_for('static', filename='seite.js') }}" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Wortzähler</h1>
+
+    <label class="ablage" id="ablage">
+      <input type="file" id="datei" class="unsichtbar" aria-describedby="ablage-hinweis"
+             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <span class="ablage-titel" id="ablage-titel">Word-Datei hierher ziehen</span>
+      <span class="ablage-knopf" id="ablage-knopf">Datei wählen</span>
+      <span class="ablage-hinweis" id="ablage-hinweis">.docx bis 10 MB. Die Datei wird nur gezählt, nicht gespeichert.</span>
+    </label>
+
+    <p class="meldung" id="meldung" role="alert" hidden></p>
+    <noscript><p class="meldung">Diese Seite braucht JavaScript.</p></noscript>
+    <p class="unsichtbar" id="ansage" role="status"></p>
+
+    <div id="ergebnis" hidden>
+      <section aria-labelledby="titel-zahlen">
+        <h2 id="titel-zahlen" class="dateiname"></h2>
+        <dl class="zahlen">
+          <div class="gross"><dt id="woerter-name">Wörter</dt><dd id="woerter">0</dd></div>
+          <div><dt>Zeichen mit Leerzeichen</dt><dd id="zeichen">0</dd></div>
+          <div><dt>Zeichen ohne Leerzeichen</dt><dd id="zeichen_ohne">0</dd></div>
+          <div><dt id="absaetze-name">Absätze</dt><dd id="absaetze">0</dd></div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="titel-auswahl">
+        <div class="zeile">
+          <h2 id="titel-auswahl">Mitzählen</h2>
+          <div class="schnellwahl" role="group" aria-label="Schnellwahl">
+            <button type="button" id="alle" aria-pressed="true">Alle</button>
+            <button type="button" id="hauptteil" aria-pressed="false">Nur Hauptteil</button>
+          </div>
+        </div>
+        <p class="hinweis" id="ohne-kapitel" hidden>Dieses Dokument hat keine «Überschrift 1». Darum gibt es keinen Hauptteil zum Auswählen.</p>
+        <div class="schalter-liste">
+          <label class="schalter"><input type="checkbox" role="switch" data-herkunft="tabelle" checked><span>Tabellen</span></label>
+          <label class="schalter"><input type="checkbox" role="switch" data-herkunft="notiz" checked><span>Fuss- und Endnoten</span></label>
+          <label class="schalter"><input type="checkbox" role="switch" data-herkunft="textfeld" checked><span>Textfelder</span></label>
+        </div>
+      </section>
+
+      <section aria-labelledby="titel-kapitel" id="kapitel-bereich">
+        <h2 id="titel-kapitel">Kapitel</h2>
+        <ul class="kapitel" id="kapitel"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>Version {{ version }}</footer>
+</body>
+</html>

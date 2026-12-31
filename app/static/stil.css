@@ -212,12 +212,32 @@ button:disabled { border-color: var(--linie); color: var(--leise); cursor: not-a
 .aus .kapitel-titel, .aus .kapitel-woerter { color: var(--leise); font-weight: 500; }
 .aus .balken span { background: var(--leise); }
 
+/* Verlauf */
+.verlauf { margin: 1.25rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--linie); }
+.verlauf:empty { display: none; }
+.verlauf li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.375rem 1.25rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+.verlauf-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.verlauf-woerter { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.verlauf button { grid-row: 1 / span 2; grid-column: 3; }
+.verlauf-zeit, .verlauf-rest { font-size: 0.9375rem; color: var(--leise); font-variant-numeric: tabular-nums; }
+.verlauf-rest { text-align: right; }
+
 footer { margin-top: 3rem; font-size: 0.875rem; color: var(--leise); }
 
 @media (max-width: 36rem) {
   .zahlen { grid-template-columns: 1fr; gap: 1.25rem; }
   .kapitel label { grid-template-columns: auto 1fr; }
   .kapitel-woerter { grid-column: 2; }
+  .verlauf li { grid-template-columns: 1fr auto; }
+  .verlauf li > * { grid-column: 1; text-align: left; }
+  .verlauf button { grid-column: 2; grid-row: 1 / span 4; text-align: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

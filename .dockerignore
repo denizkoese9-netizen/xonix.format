@@ -1,0 +1,7 @@
+# Alles ausschliessen, dann nur das Nötige erlauben.
+# So gelangen Notizen, PDF, .env und die Git-History nie ins Image.
+*
+!app/
+!requirements.txt
+**/__pycache__/
+**/.gitkeep

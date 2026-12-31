@@ -2,11 +2,16 @@
 
 import io
 import os
+import secrets
 
 from flask import Flask, Request, jsonify, render_template, request
 
 from .docx_lesen import MAX_DATEI, ZU_GROSS, DateiFehler, lies
-from .zaehlung import zaehle
+from .verlauf import ANZAHL, Verlauf, VerlaufFehler
+from .zaehlung import HERKUENFTE, MASSE, zaehle
+
+COOKIE = "kennung"
+_EIN_JAHR = 365 * 24 * 60 * 60
 
 
 class AnfrageImSpeicher(Request):
@@ -20,7 +25,15 @@ class AnfrageImSpeicher(Request):
         return io.BytesIO()
 
 
-def create_app():
+def gesamt(abschnitte):
+    """Zahlen des ganzen Dokuments, alle Schalter auf «ein»."""
+    return {m: sum(a["zahlen"][h][m] for a in abschnitte for h in HERKUENFTE) for m in MASSE}
+
+
+def create_app(verlauf=None):
+    if verlauf is None and os.environ.get("DB_HOST"):
+        verlauf = Verlauf(os.environ["DB_HOST"], os.environ["DB_PASSWORT_DATEI"])
+
     app = Flask(__name__)
     app.request_class = AnfrageImSpeicher
     # Etwas Reserve für die Verpackung der Anfrage. Die Datei selbst prüft lies().
@@ -29,7 +42,7 @@ def create_app():
 
     @app.get("/")
     def startseite():
-        return render_template("index.html", version=version)
+        return render_template("index.html", version=version, verlauf=verlauf is not None, anzahl=ANZAHL)
 
     @app.post("/api/zaehlen")
     def zaehlen():
@@ -37,7 +50,47 @@ def create_app():
         if datei is None or not datei.filename:
             return jsonify(fehler="Es ist keine Datei angekommen."), 400
         abschnitte = zaehle(lies(datei.read(), datei.filename))
-        return jsonify(dateiname=datei.filename, abschnitte=abschnitte)
+        if verlauf is None:
+            return jsonify(dateiname=datei.filename, abschnitte=abschnitte)
+
+        # Die Zahlen kommen auch dann, wenn die Datenbank gerade nicht läuft.
+        kennung = request.cookies.get(COOKIE) or secrets.token_urlsafe(32)
+        try:
+            verlauf.speichere(kennung, datei.filename, gesamt(abschnitte))
+            gespeichert = True
+        except VerlaufFehler:
+            gespeichert = False
+        antwort = jsonify(dateiname=datei.filename, abschnitte=abschnitte, gespeichert=gespeichert)
+        if gespeichert:
+            antwort.set_cookie(COOKIE, kennung, max_age=_EIN_JAHR, httponly=True, secure=True, samesite="Strict")
+        return antwort
+
+    @app.get("/health")
+    def health():
+        try:
+            if verlauf is None:
+                raise VerlaufFehler
+            verlauf.pruefe()
+        except VerlaufFehler:
+            return jsonify(status="fehler", datenbank="nicht erreichbar"), 503
+        return jsonify(status="ok", datenbank="ok")
+
+    if verlauf is not None:
+        @app.get("/api/verlauf")
+        def verlauf_zeigen():
+            kennung = request.cookies.get(COOKIE)
+            return jsonify(eintraege=verlauf.liste(kennung) if kennung else [])
+
+        @app.delete("/api/verlauf")
+        @app.delete("/api/verlauf/<int:nr>")
+        def verlauf_loeschen(nr=None):
+            if kennung := request.cookies.get(COOKIE):
+                verlauf.loesche(kennung, nr)
+            return "", 204
+
+    @app.errorhandler(VerlaufFehler)
+    def verlauf_gestoert(fehler):
+        return jsonify(fehler="Der Verlauf ist gerade nicht erreichbar."), 503
 
     @app.errorhandler(DateiFehler)
     def datei_abgelehnt(fehler):
@@ -60,7 +113,7 @@ def create_app():
         )
         antwort.headers["X-Content-Type-Options"] = "nosniff"
         antwort.headers["Referrer-Policy"] = "no-referrer"
-        if request.path.startswith("/api/"):
+        if request.path.startswith("/api/") or request.path == "/health":
             antwort.headers["Cache-Control"] = "no-store"
         return antwort
 

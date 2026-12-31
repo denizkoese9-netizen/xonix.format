@@ -1,0 +1,100 @@
+# Fester Name: Ohne ihn nimmt Compose den Ordnernamen, und es könnte eine zweite
+# Umgebung mit leerer Datenbank entstehen.
+name: xonix-format
+
+services:
+  # Erzeugt beim ersten Start ein zufälliges Passwort und beendet sich.
+  # Ein bestehendes Passwort überschreibt er nie.
+  init:
+    image: postgres:18.7-alpine3.25
+    network_mode: none
+    restart: "no"
+    volumes:
+      - geheimnis:/geheimnis
+      # Gleicher Pfad wie bei der Datenbank. An einem anderen Pfad legt Docker bei
+      # jedem Neustart ein zusätzliches leeres Volume an.
+      - daten:/var/lib/postgresql:ro
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        ziel=/geheimnis/db-passwort
+        if [ -s "$$ziel" ]; then
+          echo "Passwort vorhanden, nichts geändert."
+          exit 0
+        fi
+        if [ -n "$$(ls -A /var/lib/postgresql)" ]; then
+          echo "ABBRUCH: Es gibt eine Datenbank, aber das Passwort dazu fehlt."
+          echo "Ein neues Passwort würde nicht passen. Es wurde nichts geändert."
+          echo "Stelle das Volume 'geheimnis' wieder her."
+          exit 1
+        fi
+        # Zuerst vollständig schreiben, dann umbenennen: So bleibt nie ein halbes Passwort zurück.
+        head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > "$$ziel.neu"
+        # Lesen dürfen nur der Benutzer der Datenbank und die Gruppe der App.
+        chown postgres:10001 "$$ziel.neu"
+        chmod 0440 "$$ziel.neu"
+        mv "$$ziel.neu" "$$ziel"
+        echo "Neues Passwort erzeugt."
+
+  db:
+    image: postgres:18.7-alpine3.25
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: wortzaehler
+      POSTGRES_USER: wortzaehler
+      POSTGRES_PASSWORD_FILE: /run/geheimnis/db-passwort
+    volumes:
+      # Ab PostgreSQL 18 gehört das Volume an diesen Pfad, nicht mehr an .../data.
+      - daten:/var/lib/postgresql
+      - geheimnis:/run/geheimnis:ro
+    networks: [intern]
+    healthcheck:
+      # Über das Netz statt über den Socket: Beim ersten Start antwortet kurz eine
+      # Hilfsdatenbank, die nur am Socket lauscht.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "wortzaehler", "-d", "wortzaehler"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 1s
+
+  app:
+    image: ghcr.io/denizkoese9-netizen/xonix.format:${APP_TAG:-main}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PASSWORT_DATEI: /run/geheimnis/db-passwort
+    volumes:
+      - geheimnis:/run/geheimnis:ro
+    networks: [aussen, intern]
+    ports:
+      # Nur vom Laptop selbst erreichbar, nicht aus dem WLAN.
+      - "127.0.0.1:${APP_PORT:-8765}:8000"
+    # Die App kann im Container nichts schreiben, also auch keine Dateien ablegen.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Meldet die App 503 (Datenbank weg), endet der Befehl mit einem Fehler.
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=8)"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s # beim Start jede Sekunde prüfen, danach alle 10
+
+networks:
+  aussen:
+  # internal: kein Weg ins Internet und keine Ports am Laptop.
+  intern:
+    internal: true
+
+volumes:
+  daten:
+  geheimnis:

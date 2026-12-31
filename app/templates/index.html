@@ -19,7 +19,10 @@
              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       <span class="ablage-titel" id="ablage-titel">Word-Datei hierher ziehen</span>
       <span class="ablage-knopf" id="ablage-knopf">Datei wählen</span>
-      <span class="ablage-hinweis" id="ablage-hinweis">.docx bis 10 MB. Die Datei wird nur gezählt, nicht gespeichert.</span>
+      <span class="ablage-hinweis" id="ablage-hinweis">.docx bis 10 MB.
+        {%- if verlauf %} Gespeichert werden nur Dateiname, Zeitpunkt und Zahlen, der Inhalt nie.
+        {%- else %} Die Datei wird nur gezählt, nicht gespeichert.
+        {%- endif %}</span>
     </label>
 
     <p class="meldung" id="meldung" role="alert" hidden></p>
@@ -58,6 +61,20 @@
         <ul class="kapitel" id="kapitel"></ul>
       </section>
     </div>
+
+    {%- if verlauf %}
+
+    <section aria-labelledby="titel-verlauf" id="verlauf">
+      <div class="zeile">
+        <h2 id="titel-verlauf" tabindex="-1">Verlauf</h2>
+        <button type="button" id="verlauf-leeren" hidden>Alles löschen</button>
+      </div>
+      <p class="hinweis">Zu jeder Zählung werden Dateiname, Zeitpunkt und Gesamtzahlen gespeichert. Der Inhalt der Datei wird nie gespeichert. Nur dieser Browser sieht seinen Verlauf, höchstens die letzten {{ anzahl }} Zählungen.</p>
+      <p class="meldung" id="verlauf-meldung" role="alert" hidden></p>
+      <p class="hinweis" id="verlauf-leer" hidden>Noch keine Zählungen.</p>
+      <ul class="verlauf" id="verlauf-liste"></ul>
+    </section>
+    {%- endif %}
   </main>
 
   <footer>Version {{ version }}</footer>

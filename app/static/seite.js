@@ -80,8 +80,16 @@ async function sende(datei) {
     const antwort = await fetch("/api/zaehlen", { method: "POST", body: formular, signal: auftrag.signal });
     const daten = await antwort.json();
     if (laufend !== auftrag) return;
-    if (antwort.ok) zeigeErgebnis(daten);
-    else zeigeFehler(daten.fehler);
+    if (antwort.ok) {
+      zeigeErgebnis(daten);
+      if (daten.gespeichert === false) {
+        zeigeVerlaufFehler("Diese Zählung steht nicht im Verlauf, weil die Datenbank gerade nicht erreichbar ist.");
+      } else {
+        ladeVerlauf();
+      }
+    } else {
+      zeigeFehler(daten.fehler);
+    }
   } catch {
     if (laufend !== auftrag) return;
     zeigeFehler("Die Datei liess sich nicht übertragen. Prüfe die Verbindung und versuche es nochmals.");
@@ -211,3 +219,74 @@ function passt(wahl) {
 schalter.forEach((s) => s.addEventListener("change", rechne));
 hol("alle").addEventListener("click", () => waehle(ALLE));
 hol("hauptteil").addEventListener("click", () => waehle(HAUPTTEIL));
+
+// --- Verlauf ---------------------------------------------------------------
+
+const VERLAUF_FEHLT = "Der Verlauf ist gerade nicht erreichbar.";
+// Ohne Datenbank (lokale Entwicklung) fehlt der Bereich auf der Seite.
+const hatVerlauf = hol("verlauf") !== null;
+
+// 31.12.2026, 14:05 in der Zeitzone des Browsers
+const zeitpunkt = new Intl.DateTimeFormat("de-CH", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
+
+function zeigeVerlaufFehler(text) {
+  hol("verlauf-meldung").textContent = text;
+  hol("verlauf-meldung").hidden = !text;
+}
+
+function zeigeVerlauf(eintraege) {
+  zeigeVerlaufFehler("");
+  hol("verlauf-leer").hidden = eintraege.length > 0;
+  hol("verlauf-leeren").hidden = eintraege.length === 0;
+  hol("verlauf-liste").replaceChildren(...eintraege.map((e) => {
+    const zeile = element("li");
+    const zeit = element("time", "verlauf-zeit", zeitpunkt.format(new Date(e.zeitpunkt)));
+    zeit.dateTime = e.zeitpunkt;
+    const knopf = element("button", "", "Löschen");
+    knopf.type = "button";
+    knopf.setAttribute("aria-label", `${e.dateiname} aus dem Verlauf löschen`);
+    knopf.addEventListener("click", () => loesche(`/api/verlauf/${e.id}`));
+    zeile.append(
+      element("span", "verlauf-name", e.dateiname),
+      element("span", "verlauf-woerter", `${zahl(e.woerter)} ${nameWoerter(e.woerter)}`),
+      knopf,
+      zeit,
+      element("span", "verlauf-rest",
+        `${zahl(e.zeichen)} Zeichen mit Leerzeichen, ${zahl(e.zeichen_ohne)} ohne, ` +
+        `${zahl(e.absaetze)} ${nameAbsaetze(e.absaetze)}`),
+    );
+    return zeile;
+  }));
+}
+
+async function ladeVerlauf() {
+  if (!hatVerlauf) return;
+  try {
+    const antwort = await fetch("/api/verlauf");
+    if (!antwort.ok) throw new Error();
+    zeigeVerlauf((await antwort.json()).eintraege);
+  } catch {
+    zeigeVerlaufFehler(VERLAUF_FEHLT);
+  }
+}
+
+async function loesche(adresse) {
+  try {
+    const antwort = await fetch(adresse, { method: "DELETE" });
+    if (!antwort.ok) throw new Error();
+  } catch {
+    zeigeVerlaufFehler("Das Löschen hat nicht geklappt. Versuche es nochmals.");
+    return;
+  }
+  await ladeVerlauf();
+  hol("titel-verlauf").focus(); // der gedrückte Knopf ist weg, die Tastatur braucht einen neuen Ort
+}
+
+if (hatVerlauf) {
+  hol("verlauf-leeren").addEventListener("click", () => {
+    if (confirm("Den ganzen Verlauf dieses Browsers löschen?")) loesche("/api/verlauf");
+  });
+  ladeVerlauf();
+}

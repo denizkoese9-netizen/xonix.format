@@ -28,6 +28,10 @@ FAELLE = {
     "nur Lead": docx(p("Titelblatt"), lead("Quellen")),
 }
 
+EINTRAG = {"id": 7, "zeitpunkt": "2026-12-31T13:05:00+00:00",
+           "woerter": 1234, "zeichen": 1, "zeichen_ohne": 1, "absaetze": 1}
+VERLAUF = [EINTRAG | {"dateiname": "<b>x</b>.docx"}, EINTRAG | {"dateiname": "b.docx", "woerter": 1}]
+
 SKRIPT = """
 const text = (wurzel, wahl) => wurzel.querySelector(wahl).textContent;
 const ergebnis = {};
@@ -43,6 +47,21 @@ for (const [name, daten] of Object.entries(FAELLE)) {
     })),
   };
 }
+const verlauf = () => ({
+  zeilen: [...document.querySelectorAll("#verlauf-liste li")].map((z) => ({
+    name: text(z, ".verlauf-name"),
+    woerter: text(z, ".verlauf-woerter"),
+    rest: text(z, ".verlauf-rest"),
+    zeit: text(z, ".verlauf-zeit"),
+    knopf: z.querySelector("button").getAttribute("aria-label"),
+  })),
+  leer: !document.querySelector("#verlauf-leer").hidden,
+  leeren: !document.querySelector("#verlauf-leeren").hidden,
+});
+zeigeVerlauf(VERLAUF);
+ergebnis.verlauf = verlauf();
+zeigeVerlauf([]);
+ergebnis["verlauf leer"] = verlauf();
 const ausgabe = document.createElement("pre");
 ausgabe.id = "pruefung";
 ausgabe.textContent = JSON.stringify(ergebnis);
@@ -74,8 +93,8 @@ def seite(tmp_path_factory):
         name: {"dateiname": "probe.docx", "abschnitte": zaehle(lies(inhalt, "probe.docx"))}
         for name, inhalt in FAELLE.items()
     }
-    (ordner / "pruefung.js").write_text(f"const FAELLE = {json.dumps(daten)};\n{SKRIPT}", encoding="utf-8")
-    quelle = create_app().test_client().get("/").text.replace('"/static/', f'"{STATISCH.as_uri()}/')
+    (ordner / "pruefung.js").write_text(f"const FAELLE = {json.dumps(daten)}, VERLAUF = {json.dumps(VERLAUF)};\n{SKRIPT}", encoding="utf-8")
+    quelle = create_app(verlauf=object()).test_client().get("/").text.replace('"/static/', f'"{STATISCH.as_uri()}/')
     quelle = quelle.replace("</head>", '<script src="pruefung.js" defer></script></head>')
     (ordner / "seite.html").write_text(quelle, encoding="utf-8")
 
@@ -119,3 +138,17 @@ def test_mehrzahl(seite, fall, woerter, absaetze):
 ])
 def test_name_des_ersten_eintrags(seite, fall, titel):
     assert [z["titel"] for z in seite[fall]["zeilen"]] == titel
+
+
+def test_verlauf_zeigt_eintraege_als_text(seite):
+    erster, zweiter = seite["verlauf"]["zeilen"]
+    assert erster["name"] == "<b>x</b>.docx"
+    assert erster["knopf"] == "<b>x</b>.docx aus dem Verlauf löschen"
+    assert (erster["woerter"], zweiter["woerter"]) == ("1’234 Wörter", "1 Wort")
+    assert erster["rest"] == "1 Zeichen mit Leerzeichen, 1 ohne, 1 Absatz"
+    assert re.fullmatch(r"\d\d\.\d\d\.2026, \d\d:05", erster["zeit"])
+    assert (seite["verlauf"]["leer"], seite["verlauf"]["leeren"]) == (False, True)
+
+
+def test_leerer_verlauf(seite):
+    assert seite["verlauf leer"] == {"zeilen": [], "leer": True, "leeren": False}

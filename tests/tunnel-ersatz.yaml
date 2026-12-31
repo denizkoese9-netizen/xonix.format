@@ -1,0 +1,8 @@
+# Nur für Tests: Der Tunnel behält Netze, Rechte und Grenzen aus betrieb/compose.yaml,
+# aber statt cloudflared läuft ein leerer Container. So wird im Test nie etwas öffentlich,
+# und es gibt eine Shell, um auszuprobieren, was vom Tunnel aus erreichbar ist.
+services:
+  tunnel:
+    image: postgres:18.7-alpine3.25
+    entrypoint: ["sleep", "infinity"]
+    command: !reset null

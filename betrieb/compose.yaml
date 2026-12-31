@@ -80,6 +80,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Eine bösartige Datei soll höchstens die App stören, nie den Laptop. Gleicher Wert
+    # bei memswap_limit heisst: nicht auf die Festplatte auslagern.
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 100
     healthcheck:
       # Meldet die App 503 (Datenbank weg), endet der Befehl mit einem Fehler.
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=8)"]
@@ -88,6 +93,22 @@ services:
       retries: 3
       start_period: 30s
       start_interval: 1s # beim Start jede Sekunde prüfen, danach alle 10
+
+  # Macht die App öffentlich. Startet nur mit dem Profil «tunnel», siehe .env.example.
+  # Ohne Konto: Cloudflare vergibt bei jedem Start eine neue, zufällige Adresse.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["tunnel", "--url", "http://app:8000"]
+    # Nur dieses Netz. Die Datenbank liegt in «intern» und ist von hier nicht erreichbar.
+    networks: [aussen]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 networks:
   aussen:

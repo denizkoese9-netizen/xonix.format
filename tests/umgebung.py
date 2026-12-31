@@ -17,6 +17,9 @@ import urllib.request
 
 WURZEL = pathlib.Path(__file__).parent.parent
 PRAEFIX = "xonix-test-"
+COMPOSE = WURZEL / "betrieb" / "compose.yaml"
+# Immer dabei: ersetzt cloudflared, damit ein Test nie einen echten Tunnel öffnet.
+TUNNEL_ERSATZ = WURZEL / "tests" / "tunnel-ersatz.yaml"
 IMAGE = "ghcr.io/denizkoese9-netizen/xonix.format:test"
 
 
@@ -51,14 +54,14 @@ class Umgebung:
 
     def compose(self, *befehl, pruefen=True):
         assert self.name.startswith(PRAEFIX)
-        return docker("compose", "-p", self.name, "-f", str(WURZEL / "betrieb" / "compose.yaml"),
+        return docker("compose", "-p", self.name, "-f", str(COMPOSE), "-f", str(TUNNEL_ERSATZ),
                       "--env-file", str(self._env_datei), *befehl, env=self._env, pruefen=pruefen)
 
     def starte(self):
         self.compose("up", "-d", "--wait", "--wait-timeout", "120", "db", "app")
 
     def raeume_auf(self):
-        self.compose("down", "-v", "--timeout", "5", pruefen=False)
+        self.compose("--profile", "*", "down", "-v", "--timeout", "5", pruefen=False)
         self._ordner.cleanup()
 
     def loesche_volume(self, kurz):

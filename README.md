@@ -6,7 +6,7 @@ Das Projekt entsteht als Anwendungs- und Transferleistung im Modul Applications 
 
 ## Stand
 
-**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Veröffentlichung und automatisches Deployment folgen. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
+**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. Automatisches Deployment folgt. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
 
 ## Mit Containern starten
 
@@ -29,6 +29,29 @@ Danach http://localhost:8765 öffnen, mit Chrome, Edge oder Firefox. Safari nimm
 **Achtung:** `docker compose down -v` löscht den Verlauf und das Datenbank-Passwort endgültig.
 
 Das Passwort entsteht beim ersten Start zufällig und liegt nur in einem Docker-Volume. `/health` prüft App und Datenbank. Docker wertet den Endpunkt alle 10 Sekunden aus.
+
+Die App erhält höchstens 768 MB Arbeitsspeicher und 100 Prozesse. Gemessen am 31.12.2026: Eine normale Datei mit 10 MB braucht rund 115 MB, acht gleichzeitig rund 245 MB. Erreicht eine bösartige Datei die Grenze, brechen laufende Zählungen ab, danach arbeitet die App weiter.
+
+## Öffentlich erreichbar machen
+
+**Achtung:** Danach kann jede Person mit der Adresse die Seite benutzen. Ohne die Datei `.env` startet kein Tunnel.
+
+Im Ordner `betrieb/`:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d
+docker compose logs tunnel | Select-String "https://[a-z0-9-]+\.trycloudflare\.com"
+```
+
+Die letzte Zeile der Ausgabe zeigt die Adresse. Sie wechselt bei jedem Start des Tunnels, und Cloudflare garantiert keine Verfügbarkeit.
+
+| Zweck | Befehl im Ordner `betrieb/` |
+|---|---|
+| Tunnel beenden, App läuft lokal weiter | `docker compose rm -sf tunnel` |
+| Tunnel dauerhaft ausschalten | Zuerst den Befehl oben, dann in `.env` ein `#` vor `COMPOSE_PROFILES=tunnel` setzen |
+
+Die Reihenfolge ist wichtig: Nur die Zeile zu ändern beendet einen laufenden Tunnel nicht, auch nicht mit `docker compose down`.
 
 ## Lokal starten (Entwicklung)
 
@@ -71,7 +94,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | Datenbank | PostgreSQL in einem eigenen Container, ohne Port am Rechner |
 | Start | `docker compose` |
 | Image (geplant) | GitHub Actions baut es und legt es in ghcr.io ab |
-| Veröffentlichung (geplant) | Cloudflare Quick Tunnel |
+| Veröffentlichung | Cloudflare Quick Tunnel in einem eigenen Container, ohne Zugang zur Datenbank |
 | Aktualisierung (geplant) | Ein Container auf dem Laptop holt neue Images selbst ab |
 
 ## Struktur
@@ -84,6 +107,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | `app/templates/`, `app/static/` | Oberfläche. Schrift Archivo unter der Lizenz OFL 1.1 |
 | `Dockerfile`, `.dockerignore` | Bauanleitung für das App-Image |
 | `betrieb/compose.yaml` | Container, Netze und Volumes |
+| `betrieb/.env.example` | Vorlage für die Einstellungen auf dem öffentlichen Rechner |
 | `tests/` | Automatische Tests |
 | `tests/testdateien/` | Künstliche Word-Dateien, erzeugt mit `tests/testdateien_erzeugen.py` |
 | `requirements.txt` | Bibliotheken mit festen Versionen |

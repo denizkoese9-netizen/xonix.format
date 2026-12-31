@@ -1,0 +1,106 @@
+# Push auf main: zuerst alle Tests, dann Image bauen und in ghcr.io ablegen.
+# Pull Request: nur Tests, nie ein Image.
+name: Pipeline
+
+on:
+  push:
+    branches: [main]
+  # Bewusst nicht «pull_request_target»: Das gäbe fremdem Code Schreibrechte.
+  pull_request:
+
+# Gilt für alle Jobs, die nichts anderes angeben: nur Code lesen.
+permissions:
+  contents: read
+
+# Zwei Pushes kurz nacheinander laufen nie gleichzeitig. Sonst könnte der ältere
+# zuletzt fertig werden und das Tag «main» auf die alte Version zurücksetzen.
+concurrency:
+  group: pipeline-${{ github.ref }}
+
+env:
+  IMAGE: ghcr.io/denizkoese9-netizen/xonix.format
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # Die lange Kennung legt den genauen Stand der Action fest. Ein Tag liesse sich verschieben.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Bibliotheken installieren
+        run: python -m pip install --disable-pip-version-check -r requirements-dev.txt
+      - name: Schnelle Tests
+        run: python -m pytest
+      - name: Tests mit echten Containern
+        run: python -m pytest -m docker
+
+  # Je eine echte Maschine für Intel/AMD und ARM (neuere Macs). Noch ohne Tag.
+  image:
+    needs: tests # nur wenn alle Tests bestanden sind
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - art: amd64
+            maschine: ubuntu-24.04
+          - art: arm64
+            maschine: ubuntu-24.04-arm
+    runs-on: ${{ matrix.maschine }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # nur diese beiden Jobs dürfen in ghcr.io schreiben
+    outputs:
+      amd64: ${{ steps.bauen.outputs.amd64 }}
+      arm64: ${{ steps.bauen.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bei ghcr.io anmelden
+        env:
+          # Eingebautes Token von GitHub. Es gilt nur für diesen Job.
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Image bauen und ohne Tag ablegen
+        id: bauen
+        env:
+          ART: ${{ matrix.art }}
+        run: |
+          docker buildx create --use --driver-opt image=moby/buildkit:v0.35.2
+          # APP_VERSION steht im Fuss der Seite: dieselben 7 Zeichen wie im Tag.
+          docker buildx build . \
+            --platform "linux/$ART" \
+            --provenance=false \
+            --build-arg "APP_VERSION=${GITHUB_SHA::7}" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file ergebnis.json
+          echo "$ART=$(jq -er '."containerimage.digest"' ergebnis.json)" >> "$GITHUB_OUTPUT"
+
+  # Erst wenn beide Images liegen, zeigen die Tags darauf.
+  tags:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Bei ghcr.io anmelden
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Tags setzen
+        env:
+          AMD64: ${{ needs.image.outputs.amd64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+        run: |
+          docker buildx imagetools create \
+            --tag "$IMAGE:${GITHUB_SHA::7}" --tag "$IMAGE:main" \
+            "$IMAGE@$AMD64" "$IMAGE@$ARM64"
+          echo "Abgelegt mit den Tags \`${GITHUB_SHA::7}\` und \`main\`" >> "$GITHUB_STEP_SUMMARY"

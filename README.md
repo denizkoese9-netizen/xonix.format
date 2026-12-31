@@ -6,14 +6,13 @@ Das Projekt entsteht als Anwendungs- und Transferleistung im Modul Applications 
 
 ## Stand
 
-**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. Automatisches Deployment folgt. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
+**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. GitHub Actions testet jeden Push auf `main` und legt danach das Image in ghcr.io ab. Die automatische Aktualisierung auf dem Laptop folgt. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
 
 ## Mit Containern starten
 
-Braucht Docker mit Compose. Solange das Image noch nicht in ghcr.io liegt, wird es zuerst gebaut, im Projektordner:
+Braucht Docker mit Compose. Das Image kommt aus ghcr.io, ohne Anmeldung:
 
 ```powershell
-docker build -t ghcr.io/denizkoese9-netizen/xonix.format:main .
 cd betrieb
 docker compose up -d
 ```
@@ -70,6 +69,17 @@ Danach http://127.0.0.1:5000 öffnen. So läuft die App ohne Datenbank und darum
 | Schnelle Tests. Die Oberfläche braucht Edge oder Chrome, sonst wird sie übersprungen. | `.\.venv\Scripts\python -m pytest` |
 | Tests mit echten Containern. Sie laufen unter eigenem Namen `xonix-test-…` und löschen nur ihre eigenen Volumes. | `.\.venv\Scripts\python -m pytest -m docker` |
 
+## Pipeline
+
+[`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml) läuft auf GitHub:
+
+| Auslöser | Was passiert |
+|---|---|
+| Push auf `main` | Alle Tests, auch die mit Containern. Nur wenn sie bestehen, wird das Image für Intel/AMD und ARM gebaut und abgelegt. |
+| Pull Request | Nur die Tests, nie ein Image |
+
+Jedes Image erhält zwei Tags: `main` zeigt immer auf das neueste, die Commit-Kennung mit 7 Zeichen bleibt bestehen. Dieselbe Kennung steht im Fuss der Seite. Die Pipeline braucht kein eigenes Token, nur das eingebaute von GitHub.
+
 ## Zählregeln
 
 Ein Wort ist alles, was zwischen Leerräumen steht. Nicht mitgezählt werden Kopf- und Fusszeilen, automatische Kapitelnummern, als gelöscht markierter Text und versteckter Text (in Word «Ausgeblendet»).
@@ -93,7 +103,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | App | Python mit Flask |
 | Datenbank | PostgreSQL in einem eigenen Container, ohne Port am Rechner |
 | Start | `docker compose` |
-| Image (geplant) | GitHub Actions baut es und legt es in ghcr.io ab |
+| Image | GitHub Actions baut es und legt es in ghcr.io ab |
 | Veröffentlichung | Cloudflare Quick Tunnel in einem eigenen Container, ohne Zugang zur Datenbank |
 | Aktualisierung (geplant) | Ein Container auf dem Laptop holt neue Images selbst ab |
 
@@ -106,6 +116,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | `app/verlauf.py` | Verlauf in der Datenbank |
 | `app/templates/`, `app/static/` | Oberfläche. Schrift Archivo unter der Lizenz OFL 1.1 |
 | `Dockerfile`, `.dockerignore` | Bauanleitung für das App-Image |
+| `.github/workflows/pipeline.yml` | Tests, Image bauen und ablegen |
 | `betrieb/compose.yaml` | Container, Netze und Volumes |
 | `betrieb/.env.example` | Vorlage für die Einstellungen auf dem öffentlichen Rechner |
 | `tests/` | Automatische Tests |

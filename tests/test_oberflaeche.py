@@ -6,6 +6,7 @@ und gibt die sichtbaren Texte zurück. Ohne Browser werden die Tests übersprung
 
 import html
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -87,6 +88,8 @@ def finde_browser():
 def seite(tmp_path_factory):
     browser = finde_browser()
     if browser is None:
+        # In der Pipeline (GitHub setzt CI) wäre ein stilles Überspringen ein falsches «bestanden».
+        assert not os.environ.get("CI"), "In der Pipeline muss ein Browser vorhanden sein"
         pytest.skip("Weder Edge noch Chrome gefunden")
     ordner = tmp_path_factory.mktemp("seite")
     daten = {

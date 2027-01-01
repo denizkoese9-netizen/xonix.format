@@ -21,6 +21,7 @@ COMPOSE = WURZEL / "betrieb" / "compose.yaml"
 # Immer dabei: ersetzt cloudflared, damit ein Test nie einen echten Tunnel öffnet.
 TUNNEL_ERSATZ = WURZEL / "tests" / "tunnel-ersatz.yaml"
 IMAGE = "ghcr.io/denizkoese9-netizen/xonix.format:test"
+REGISTRY = "registry:3.1.1"  # nur für Tests, ersetzt ghcr.io
 
 
 def docker(*befehl, env=None, pruefen=True):
@@ -51,10 +52,11 @@ class Umgebung:
         self._env_datei.touch()
         self._env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "APP_"))}
         self._env |= {"APP_TAG": "test", "APP_PORT": str(self.port)}
+        self._compose_datei = COMPOSE
 
     def compose(self, *befehl, pruefen=True):
         assert self.name.startswith(PRAEFIX)
-        return docker("compose", "-p", self.name, "-f", str(COMPOSE), "-f", str(TUNNEL_ERSATZ),
+        return docker("compose", "-p", self.name, "-f", str(self._compose_datei), "-f", str(TUNNEL_ERSATZ),
                       "--env-file", str(self._env_datei), *befehl, env=self._env, pruefen=pruefen)
 
     def starte(self):
@@ -89,6 +91,64 @@ class Umgebung:
 
     def passwort(self):
         return self.compose("exec", "-T", "db", "cat", "/run/geheimnis/db-passwort").stdout.strip()
+
+
+class UmgebungMitUpdater(Umgebung):
+    """Eigene Kopie von betrieb/ und eigene Registry statt ghcr.io.
+
+    Der Updater hat vollen Zugriff auf Docker und liest den Projektnamen aus compose.yaml.
+    Darum trägt die Kopie den Testnamen. Er kann die echte Umgebung so nie treffen.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.registry = f"{self.name}-registry"
+        self._registry_port = freier_port()
+        self.image = f"localhost:{self._registry_port}/xonix.format"
+        self.tags = set()
+        # Auf Linux muss der Updater den Ordner lesen dürfen, wie einen normalen Projektordner.
+        pathlib.Path(self._ordner.name).chmod(0o755)
+
+        text = COMPOSE.read_text("utf-8")
+        for alt, neu in (("name: xonix-format\n", f"name: {self.name}\n"),
+                         ("ghcr.io/denizkoese9-netizen/xonix.format:", f"{self.image}:"),
+                         ("sleep 60 ", "sleep 2 ")):  # damit der Test nicht Minuten wartet
+            assert text.count(alt) == 1, alt
+            text = text.replace(alt, neu)
+        assert "xonix-format" not in text
+        self._compose_datei = pathlib.Path(self._ordner.name, "compose.yaml")
+        self._compose_datei.write_text(text, "utf-8", newline="\n")
+        self._env_datei.unlink()
+        self._env_datei = pathlib.Path(self._ordner.name, ".env")
+        # Version und Port kommen hier nur aus .env, wie auf dem Laptop.
+        del self._env["APP_TAG"], self._env["APP_PORT"]
+        self.setze_tag("main")
+
+    def setze_tag(self, tag):
+        self._env_datei.write_text(f"COMPOSE_PROFILES=tunnel,updater\nAPP_TAG={tag}\nAPP_PORT={self.port}\n", "utf-8")
+
+    def starte_registry(self):
+        docker("run", "-d", "--name", self.registry, "-p", f"127.0.0.1:{self._registry_port}:5000", REGISTRY)
+
+    def veroeffentliche(self, version):
+        """Wie die Pipeline: Image mit der Version ablegen, dann zeigt «main» darauf.
+
+        «main» entsteht nur in der Registry. Lokal könnte der Updater das Tag zwischen Bauen
+        und Hochladen auf die alte Version zurücksetzen, weil beide dasselbe Docker benutzen.
+        """
+        self.tags |= {version, "main"}
+        name = f"{self.image}:{version}"
+        docker("build", "-q", "-t", name, "--build-arg", f"APP_VERSION={version}", str(WURZEL))
+        docker("push", "-q", name)
+        docker("buildx", "imagetools", "create", "--tag", f"{self.image}:main", name)
+
+    def log(self):
+        return self.compose("logs", "--no-log-prefix", "updater").stdout
+
+    def raeume_auf(self):
+        super().raeume_auf()
+        docker("rm", "-fv", self.registry, pruefen=False)
+        docker("rmi", *(f"{self.image}:{t}" for t in self.tags), pruefen=False)
 
 
 class Browser:

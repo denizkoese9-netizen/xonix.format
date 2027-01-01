@@ -110,6 +110,77 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # Holt jede Minute das Image der App und ersetzt sie, wenn es neu ist. Startet nur mit
+  # dem Profil «updater», siehe .env.example.
+  updater:
+    image: docker:29.10.2-cli
+    profiles: [updater]
+    restart: unless-stopped
+    # Ohne Bedingung: Er muss auch starten, wenn die App defekt ist. Sonst käme keine Korrektur an.
+    depends_on: [app]
+    # Kein Netz nötig: Das Image lädt Docker selbst, der Updater gibt nur den Auftrag.
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: CET-1CEST,M3.5.0,M10.5.0/3 # Schweizer Zeit im Log
+      # Damit ist .env Pflicht: Fehlt sie, meldet Compose einen Fehler, statt auf «main» zu wechseln.
+      COMPOSE_ENV_FILES: .env
+    volumes:
+      # Voller Zugriff auf Docker und damit auf den Laptop. Ohne ihn lässt sich kein Container ersetzen.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Nur dieser Ordner. Compose liest darin .env bei jedem Durchlauf neu.
+      - .:/betrieb:ro
+    working_dir: /betrieb
+    entrypoint: ["/bin/sh", "-uc"]
+    command:
+      - |
+        # Beim Stoppen zuerst den laufenden Befehl beenden, damit die App nie halb ersetzt bleibt.
+        trap 'exit 0' TERM
+        melde() { echo "$$(date '+%d.%m.%Y %H:%M:%S') $$*"; }
+        fehler() { melde "FEHLER $$1: $$(echo "$$2" | tail -n 1)"; }
+        version() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$$1" | sed -n 's/^APP_VERSION=//p'; }
+
+        durchlauf() (
+          # APP_TAG einmal lesen und für den ganzen Durchlauf festhalten. Ändert sich .env
+          # mittendrin, gilt das erst beim nächsten Mal.
+          if ! images=$$(docker compose config --images app 2>&1); then
+            fehler "bei den Einstellungen, nichts geändert" "$$images"
+            exit
+          fi
+          image=$$(echo "$$images" | grep '/xonix\.format:')
+          export APP_TAG="$${image##*:}"
+
+          ausgabe=$$(timeout 600 docker compose pull -q app 2>&1) || fehler "beim Holen des Images" "$$ausgabe"
+          # Auch nach einem Fehler weiter: So klappt der Rückweg ohne Internet, wenn das Image schon da ist.
+          if ! soll=$$(docker image inspect -f '{{.Id}}' "$$image" 2>&1); then
+            fehler "beim Lesen des Images, nichts geändert" "$$soll"
+            exit
+          fi
+          # Selbst vergleichen: Compose auf dem Laptop und Compose hier sind verschiedene Versionen
+          # und würden die App sonst abwechselnd ersetzen, obwohl sie gleich geblieben ist.
+          app=$$(docker compose ps -aq app 2>/dev/null)
+          if ! ist=$$(docker inspect -f '{{.Image}}' "$$app" 2>/dev/null); then
+            # Zum Beispiel, weil gerade jemand «docker compose up -d» ausführt. Nicht dazwischengreifen.
+            fehler "beim Prüfen der App, nichts geändert" "Es gibt nicht genau einen App-Container"
+            exit
+          fi
+          [ "$$soll" = "$$ist" ] && exit
+          alt=$$(version "$$app")
+          if ausgabe=$$(docker compose up -d --no-deps --pull never app 2>&1); then
+            melde "App ersetzt: $$alt -> $$(version "$$(docker compose ps -aq app)")"
+          else
+            fehler "beim Ersetzen der App" "$$ausgabe"
+          fi
+        )
+
+        melde "Updater gestartet, prüft jede Minute."
+        while true; do
+          durchlauf
+          sleep 60 & wait $$!
+        done
+
 networks:
   aussen:
   # internal: kein Weg ins Internet und keine Ports am Laptop.

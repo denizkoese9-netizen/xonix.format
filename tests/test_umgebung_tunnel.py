@@ -20,16 +20,16 @@ def im(umgebung, dienst, *befehl):
     return umgebung.compose("exec", "-T", dienst, *befehl, pruefen=False)
 
 
-def test_ohne_env_startet_kein_tunnel(container):
+def test_ohne_env_startet_weder_tunnel_noch_updater(container):
     container.compose("up", "-d")  # alles, was ohne Einstellungen startet
     assert container.compose("ps", "-a", "--services").stdout.split() == ["app", "db", "init"]
 
 
-def test_vorlage_schaltet_den_tunnel_ein(container):
+def test_vorlage_schaltet_tunnel_und_updater_ein(container):
     vorlage = WURZEL / "betrieb" / ".env.example"
     dienste = docker("compose", "-f", str(COMPOSE), "--env-file", str(vorlage), "config", "--services",
                      env=container._env).stdout.split()
-    assert sorted(dienste) == ["app", "db", "init", "tunnel"]
+    assert sorted(dienste) == ["app", "db", "init", "tunnel", "updater"]
     assert "passwor" not in "".join(z for z in vorlage.read_text("utf-8").lower().splitlines() if z[:1] != "#")
 
 

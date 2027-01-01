@@ -6,7 +6,7 @@ Das Projekt entsteht als Anwendungs- und Transferleistung im Modul Applications 
 
 ## Stand
 
-**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. GitHub Actions testet jeden Push auf `main` und legt danach das Image in ghcr.io ab. Die automatische Aktualisierung auf dem Laptop folgt. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
+**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. GitHub Actions testet jeden Push auf `main` und legt danach das Image in ghcr.io ab. Ein Updater auf dem Laptop holt es dort ab und ersetzt die App. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
 
 ## Mit Containern starten
 
@@ -33,7 +33,7 @@ Die App erhält höchstens 768 MB Arbeitsspeicher und 100 Prozesse. Gemessen am 
 
 ## Öffentlich erreichbar machen
 
-**Achtung:** Danach kann jede Person mit der Adresse die Seite benutzen. Ohne die Datei `.env` startet kein Tunnel.
+**Achtung:** Danach kann jede Person mit der Adresse die Seite benutzen. Ohne die Datei `.env` starten weder Tunnel noch Updater.
 
 Im Ordner `betrieb/`:
 
@@ -45,12 +45,32 @@ docker compose logs tunnel | Select-String "https://[a-z0-9-]+\.trycloudflare\.c
 
 Die letzte Zeile der Ausgabe zeigt die Adresse. Sie wechselt bei jedem Start des Tunnels, und Cloudflare garantiert keine Verfügbarkeit.
 
-| Zweck | Befehl im Ordner `betrieb/` |
-|---|---|
-| Tunnel beenden, App läuft lokal weiter | `docker compose rm -sf tunnel` |
-| Tunnel dauerhaft ausschalten | Zuerst den Befehl oben, dann in `.env` ein `#` vor `COMPOSE_PROFILES=tunnel` setzen |
+Wer den Updater nicht will, setzt in `.env` vor dem Start `COMPOSE_PROFILES=tunnel`.
 
-Die Reihenfolge ist wichtig: Nur die Zeile zu ändern beendet einen laufenden Tunnel nicht, auch nicht mit `docker compose down`.
+## Automatische Aktualisierung
+
+Der Container `updater` fragt jede Minute bei ghcr.io nach dem Image, das in `.env` bei `APP_TAG` steht. Ist es neu, ersetzt er die App. Datenbank und Tunnel fasst er nicht an.
+
+| Zweck | Vorgehen im Ordner `betrieb/` |
+|---|---|
+| Log ansehen | `docker compose logs updater` |
+| Zurück auf eine frühere Version | In `.env` die Commit-Kennung eintragen, zum Beispiel `APP_TAG=1a2b3c4`. Der Updater wechselt beim nächsten Durchlauf. |
+| Wieder die neueste Version | In `.env` wieder `APP_TAG=main` eintragen |
+
+- **Sicherheit:** Der Updater hat über den Docker-Socket vollen Zugriff auf Docker und damit auf den Rechner. Er hat kein Netz und keinen Port und sieht nur den Ordner `betrieb/`, diesen nur lesend. Wer auf `main` pushen darf, bringt Code auf diesen Rechner.
+- **Ohne Internet** läuft die App weiter. Der Fehler steht bei jedem Durchlauf im Log.
+- **Grenze:** Er ersetzt nur das Image. Änderungen an `compose.yaml` oder am Port brauchen `docker compose up -d`. Dieser Befehl kann die App einmal neu erstellen, auch wenn sie gleich geblieben ist.
+
+## Tunnel und Updater einzeln ein- und ausschalten
+
+Im Ordner `betrieb/`. Die Zeile `COMPOSE_PROFILES` in `.env` bestimmt, was startet: `tunnel`, `updater` oder `tunnel,updater`.
+
+| Zweck | Vorgehen |
+|---|---|
+| Ausschalten | Zuerst `docker compose rm -sf tunnel` oder `docker compose rm -sf updater`, dann den Namen aus der Zeile entfernen |
+| Einschalten | Den Namen in die Zeile eintragen, dann `docker compose up -d` |
+
+Die Reihenfolge beim Ausschalten ist wichtig: Nur die Zeile zu ändern beendet einen laufenden Container nicht, auch nicht mit `docker compose down`.
 
 ## Lokal starten (Entwicklung)
 
@@ -105,7 +125,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | Start | `docker compose` |
 | Image | GitHub Actions baut es und legt es in ghcr.io ab |
 | Veröffentlichung | Cloudflare Quick Tunnel in einem eigenen Container, ohne Zugang zur Datenbank |
-| Aktualisierung (geplant) | Ein Container auf dem Laptop holt neue Images selbst ab |
+| Aktualisierung | Ein Container auf dem Laptop holt neue Images selbst ab: offizielles Docker-CLI-Image mit eigener Schleife |
 
 ## Struktur
 

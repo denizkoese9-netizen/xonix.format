@@ -62,7 +62,8 @@ services:
       start_interval: 1s
 
   app:
-    image: ghcr.io/denizkoese9-netizen/xonix.format:${APP_TAG:-main}
+    # Ohne .env läuft die feste Abgabeversion. Auf dem öffentlichen Rechner steht in .env «main».
+    image: ghcr.io/denizkoese9-netizen/xonix.format:${APP_TAG:-v1.0.0}
     restart: unless-stopped
     depends_on:
       db:
@@ -125,7 +126,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       TZ: CET-1CEST,M3.5.0,M10.5.0/3 # Schweizer Zeit im Log
-      # Damit ist .env Pflicht: Fehlt sie, meldet Compose einen Fehler, statt auf «main» zu wechseln.
+      # Damit ist .env Pflicht: Fehlt sie, meldet Compose einen Fehler, statt die Version zu wechseln.
       COMPOSE_ENV_FILES: .env
     volumes:
       # Voller Zugriff auf Docker und damit auf den Laptop. Ohne ihn lässt sich kein Container ersetzen.

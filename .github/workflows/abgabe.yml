@@ -1,0 +1,50 @@
+# Setzt das Tag der Abgabeversion, zum Beispiel v1.0.0, auf das Image dieses Commits.
+# Es ist dasselbe Image, das die Pipeline geprüft und abgelegt hat. Hier wird nichts gebaut.
+name: Abgabe
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+# Nie zwei Läufe gleichzeitig, sonst könnten beide das Tag noch frei vorfinden.
+concurrency:
+  group: abgabe
+
+env:
+  IMAGE: ghcr.io/denizkoese9-netizen/xonix.format
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Bei ghcr.io anmelden
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Tag setzen
+        run: |
+          quelle="$IMAGE:${GITHUB_SHA::7}"
+          ziel="$IMAGE:$GITHUB_REF_NAME"
+          pruefsumme() { docker buildx imagetools inspect "$1" --format '{{print .Manifest.Digest}}'; }
+
+          if ! geprueft=$(pruefsumme "$quelle"); then
+            echo "::error::Zu diesem Commit gibt es kein geprüftes Image."
+            exit 1
+          fi
+          if pruefsumme "$ziel" > /dev/null 2> fehler.txt; then
+            echo "::error::$GITHUB_REF_NAME gibt es schon. Das Tag wird nie verschoben."
+            exit 1
+          fi
+          # Nur «not found» heisst, dass das Tag frei ist. Bei jedem anderen Fehler abbrechen.
+          if ! grep -q "not found" fehler.txt; then
+            cat fehler.txt
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$ziel" "$quelle"
+          [ "$(pruefsumme "$ziel")" = "$geprueft" ]
+          echo "\`$GITHUB_REF_NAME\` zeigt auf \`${GITHUB_SHA::7}\`, $geprueft" >> "$GITHUB_STEP_SUMMARY"

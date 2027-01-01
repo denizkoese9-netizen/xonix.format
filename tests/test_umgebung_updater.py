@@ -123,7 +123,7 @@ def test_falsche_einstellung_laesst_die_app_laufen(u):
 
     u.setze_tag("eins")
     u.veroeffentliche("zwei")
-    u._env_datei.unlink()  # ohne .env gälte «main», also «zwei»
+    u._env_datei.unlink()
     # Ohne .env kennt auch der Test das Profil nicht mehr, darum steht es hier im Befehl.
     log = lambda: docker("logs", f"{u.name}-updater-1").stdout
     assert warte(lambda: log().count("env file") >= 2)

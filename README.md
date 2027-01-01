@@ -4,26 +4,34 @@ Webseite, auf die man eine Word-Datei (`.docx`) zieht und sofort die Anzahl Wör
 
 Das Projekt entsteht als Anwendungs- und Transferleistung im Modul Applications Engineering (HF Wirtschaftsinformatik). Im Zentrum stehen Betrieb und Deployment. Den Code schreibt eine KI, Ziele, Freigaben und Prüfung liegen beim Menschen. Der Auftrag an die KI steht in [CLAUDE.md](CLAUDE.md).
 
-## Stand
+## Starten
 
-**Im Aufbau.** App und Datenbank laufen in Containern, mit Verlauf und Healthcheck. Die Veröffentlichung über einen Tunnel lässt sich einschalten. GitHub Actions testet jeden Push auf `main` und legt danach das Image in ghcr.io ab. Ein Updater auf dem Laptop holt es dort ab und ersetzt die App. Die Anleitung zum Starten mit einem einzigen Befehl kommt mit der Abgabeversion.
+Braucht nur Docker mit Compose, kein Git, kein Konto und keine Einstellungen. Docker muss laufen. In einem **leeren Ordner**:
 
-## Mit Containern starten
-
-Braucht Docker mit Compose. Das Image kommt aus ghcr.io, ohne Anmeldung:
+Windows (PowerShell):
 
 ```powershell
-cd betrieb
-docker compose up -d
+curl.exe -fsSLO https://raw.githubusercontent.com/denizkoese9-netizen/xonix.format/v1.0.0/betrieb/compose.yaml; docker compose up -d
+```
+
+macOS und Linux:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/denizkoese9-netizen/xonix.format/v1.0.0/betrieb/compose.yaml; docker compose up -d
 ```
 
 Danach http://localhost:8765 öffnen, mit Chrome, Edge oder Firefox. Safari nimmt das Cookie für den Verlauf ohne HTTPS je nach Version nicht an.
 
-| Zweck | Befehl im Ordner `betrieb/` |
+Es startet die feste Version `v1.0.0`, nur auf diesem Rechner erreichbar und ohne automatische Aktualisierung. Im Fuss der Seite steht die Commit-Kennung dieser Version.
+
+| Zweck | Vorgehen im selben Ordner |
 |---|---|
 | Zustand ansehen | `docker compose ps` |
 | Stoppen, Daten bleiben | `docker compose down` |
-| Anderer Port | Datei `betrieb/.env` mit der Zeile `APP_PORT=8090` |
+| Wieder starten | `docker compose up -d` |
+| Port ändern | Datei `.env` mit der Zeile `APP_PORT=8090` anlegen, dann `docker compose up -d` |
+
+Bis zum Stoppen startet die App zusammen mit Docker wieder, auch nach einem Neustart des Rechners.
 
 **Achtung:** `docker compose down -v` löscht den Verlauf und das Datenbank-Passwort endgültig.
 
@@ -35,7 +43,7 @@ Die App erhält höchstens 768 MB Arbeitsspeicher und 100 Prozesse. Gemessen am 
 
 **Achtung:** Danach kann jede Person mit der Adresse die Seite benutzen. Ohne die Datei `.env` starten weder Tunnel noch Updater.
 
-Im Ordner `betrieb/`:
+Mit einer Kopie dieses Repositorys, im Ordner `betrieb/`. Mit der Vorlage läuft die neueste Version statt `v1.0.0`:
 
 ```powershell
 Copy-Item .env.example .env
@@ -100,6 +108,8 @@ Danach http://127.0.0.1:5000 öffnen. So läuft die App ohne Datenbank und darum
 
 Jedes Image erhält zwei Tags: `main` zeigt immer auf das neueste, die Commit-Kennung mit 7 Zeichen bleibt bestehen. Dieselbe Kennung steht im Fuss der Seite. Die Pipeline braucht kein eigenes Token, nur das eingebaute von GitHub.
 
+**Abgabeversion:** Ein Git-Tag wie `v1.0.0` startet [`abgabe.yml`](.github/workflows/abgabe.yml). Das Image dieses Commits erhält zusätzlich dieses Tag, ohne neuen Build. Gibt es das Tag schon, bricht der Ablauf ab. Eine Korrektur wird darum `v1.0.1`.
+
 ## Zählregeln
 
 Ein Wort ist alles, was zwischen Leerräumen steht. Nicht mitgezählt werden Kopf- und Fusszeilen, automatische Kapitelnummern, als gelöscht markierter Text und versteckter Text (in Word «Ausgeblendet»).
@@ -137,6 +147,7 @@ Vergleiche in Word mit «Überprüfen», «Wörter zählen» und dem Häkchen be
 | `app/templates/`, `app/static/` | Oberfläche. Schrift Archivo unter der Lizenz OFL 1.1 |
 | `Dockerfile`, `.dockerignore` | Bauanleitung für das App-Image |
 | `.github/workflows/pipeline.yml` | Tests, Image bauen und ablegen |
+| `.github/workflows/abgabe.yml` | Setzt das Tag der Abgabeversion |
 | `betrieb/compose.yaml` | Container, Netze und Volumes |
 | `betrieb/.env.example` | Vorlage für die Einstellungen auf dem öffentlichen Rechner |
 | `tests/` | Automatische Tests |

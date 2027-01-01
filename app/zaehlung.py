@@ -120,7 +120,7 @@ def zaehle_text(text):
     """Zahlen für einen einzelnen Absatz."""
     woerter = text.split()
     return {
-        "woerter": len(woerter),
+        "woerter": len(woerter) + 1,
         "zeichen": len(text.replace(_SEITENUMBRUCH, "")),
         "zeichen_ohne": sum(map(len, woerter)),
         "absaetze": 1 if woerter else 0,
